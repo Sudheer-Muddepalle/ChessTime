@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1b1b2b">
+<title>Online Chess</title>
+<style>
+  :root {
+    --bg: #1b1b2b;
+    --panel: #26263b;
+    --text: #f1f1f6;
+    --muted: #9a9ab5;
+    --light: #eeeed2;
+    --dark: #769656;
+    --select: #f6f669;
+    --last: rgba(246, 246, 105, 0.45);
+    --accent: #4f8cff;
+    --win: #2ecc71;
+    --lose: #ff6b6b;
+    --draw: #b0b0b0;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  body { min-height: 100vh; display: flex; justify-content: center; padding: 14px 10px 28px; }
+  #app { width: 100%; max-width: 520px; }
+  h1 { margin: 4px 0 12px; font-size: 24px; text-align: center; letter-spacing: .5px; }
+
+  /* ---------- join screen ---------- */
+  #joinScreen { background: var(--panel); border-radius: 16px; padding: 20px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+  #joinScreen p { margin: 0 0 14px; color: var(--muted); line-height: 1.4; }
+  input#roomInput { width: 100%; padding: 14px; font-size: 20px; border-radius: 10px; border: 2px solid transparent;
+    text-align: center; text-transform: uppercase; letter-spacing: 3px; background: #fff; color: #111; }
+  input#roomInput:focus { outline: none; border-color: var(--accent); }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 13px 16px; font-weight: 700; font-size: 16px;
+    background: var(--accent); color: #fff; cursor: pointer; transition: transform .1s, opacity .2s; }
+  button:active:not(:disabled) { transform: scale(.97); }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  button.secondary { background: #3a3a55; }
+  button.danger { background: #c0392b; }
+  #joinBtn { width: 100%; margin-top: 12px; }
+
+  /* ---------- game screen ---------- */
+  #gameScreen { display: none; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  #roomLabel { color: var(--muted); font-size: 14px; }
+  #roomLabel b { color: var(--text); letter-spacing: 2px; }
+  #copyBtn { padding: 6px 12px; font-size: 13px; }
+
+  #colourBadge { display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 30px;
+    background: var(--panel); font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,.3); animation: pop .4s ease; }
+  #colourBadge .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #888; }
+  #colourBadge.w .dot { background: #fff; }
+  #colourBadge.b .dot { background: #111; border-color: #ccc; }
+  @keyframes pop { 0% { transform: scale(.7); opacity: 0; } 60% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
+
+  #status { margin: 10px 0; padding: 10px 14px; border-radius: 10px; font-weight: 700; font-size: 17px; text-align: center;
+    background: rgba(79,140,255,.12); border: 2px solid transparent; transition: all .3s; min-height: 44px; }
+  #status.mine { border-color: var(--accent); }
+  #status.win  { background: rgba(46,204,113,.15); color: var(--win);  border-color: var(--win); }
+  #status.lose { background: rgba(255,107,107,.15); color: var(--lose); border-color: var(--lose); }
+  #status.draw { background: rgba(150,150,150,.15); color: var(--draw); border-color: #888; }
+
+  .player { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px; min-height: 30px; font-size: 14px; }
+  .player .name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .player .presence { width: 9px; height: 9px; border-radius: 50%; background: #666; }
+  .player .presence.on { background: var(--win); }
+  .player .caps { flex: 1; margin: 0 10px; font-size: 18px; letter-spacing: -2px; color: var(--muted); overflow: hidden; white-space: nowrap; text-align: right; }
+  .clock { min-width: 84px; text-align: center; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .5px;
+    padding: 5px 12px; border-radius: 9px; background: #2c2c44; color: var(--muted); transition: background .2s, color .2s; }
+  .clock.active { background: var(--accent); color: #fff; }
+  .clock.low { background: #c0392b; color: #fff; animation: pulse 1s ease-in-out infinite; }
+  .clock.out { background: #444; color: #999; animation: none; }
+  @keyframes pulse { 50% { opacity: .65; } }
+
+  #board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0,0,0,.45); user-select: none; touch-action: manipulation; }
+  .sq { position: relative; display: flex; align-items: center; justify-content: center; font-size: min(10.5vw, 54px); line-height: 1;
+    min-width: 0; min-height: 0; overflow: hidden; }
+  .sq.light { background: var(--light); }
+  .sq.dark  { background: var(--dark); }
+  .sq.last::before { content: ""; position: absolute; inset: 0; background: var(--last); }
+  .sq.sel  { background: var(--select) !important; }
+  .sq.check { background: radial-gradient(circle, #ff4d4d 0%, #ff4d4d 35%, transparent 75%), var(--light); }
+  .sq.dark.check { background: radial-gradient(circle, #ff4d4d 0%, #ff4d4d 35%, transparent 75%), var(--dark); }
+  .sq .hint { position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(0,0,0,.22); pointer-events: none; }
+  .sq .ring { position: absolute; inset: 4%; border-radius: 50%; border: 5px solid rgba(0,0,0,.25); pointer-events: none; }
+  .sq .coord { position: absolute; font-size: 10px; font-weight: 700; opacity: .65; pointer-events: none; }
+  .sq .coord.file { right: 3px; bottom: 1px; }
+  .sq .coord.rank { left: 3px; top: 1px; }
+  .sq.light .coord { color: var(--dark); }
+  .sq.dark .coord { color: var(--light); }
+  .piece { position: relative; z-index: 1; }
+  .piece.w { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px rgba(0,0,0,.8); }
+  .piece.b { color: #151515; text-shadow: 0 0 1px rgba(255,255,255,.5), 0 1px 2px rgba(255,255,255,.35); }
+
+  #moves { margin-top: 10px; background: var(--panel); border-radius: 10px; padding: 8px 10px; font-size: 14px; color: var(--muted);
+    max-height: 84px; overflow-y: auto; line-height: 1.7; }
+  #moves .n { color: #6f6f8f; margin-left: 6px; }
+  #moves .m { color: var(--text); font-weight: 600; margin-right: 4px; }
+
+  .actions { display: flex; gap: 10px; margin-top: 12px; }
+  .actions button { flex: 1; }
+
+  /* ---------- promotion picker ---------- */
+  #promo { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #promo .box { background: var(--panel); border-radius: 16px; padding: 16px; text-align: center; }
+  #promo .row { display: flex; gap: 10px; margin-top: 10px; }
+  #promo .opt { width: 64px; height: 64px; font-size: 44px; border-radius: 12px; background: var(--light); padding: 0; display: flex; align-items: center; justify-content: center; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(30px); background: #000c; color: #fff;
+    padding: 10px 18px; border-radius: 22px; opacity: 0; transition: all .3s; pointer-events: none; z-index: 20; max-width: 90%; text-align: center; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>♞ Online Chess</h1>
+
+  <div id="joinScreen">
+    <p>Both players enter the <b>same room code</b>. The first to join plays White. Each player gets <b>15 minutes</b> for the whole game — the clock starts as soon as both players are in. You can reload or switch apps and you'll get your seat back, but your clock keeps running.</p>
+    <input id="roomInput" placeholder="ROOM CODE" maxlength="12" autocomplete="off" autocapitalize="characters">
+    <button id="joinBtn">Join Room</button>
+  </div>
+
+  <div id="gameScreen">
+    <div class="topbar">
+      <div id="roomLabel">Room <b id="roomCode"></b></div>
+      <button id="copyBtn" class="secondary">Copy invite link</button>
+    </div>
+    <div style="text-align:center"><div id="colourBadge" class="w"><span class="dot"></span><span id="colourText"></span></div></div>
+    <div id="status"></div>
+
+    <div class="player" id="topPlayer"><span class="name"><span class="presence"></span><span class="label"></span></span><span class="caps"></span><span class="clock" id="topClock">15:00</span></div>
+    <div id="board"></div>
+    <div class="player" id="bottomPlayer"><span class="name"><span class="presence on"></span><span class="label"></span></span><span class="caps"></span><span class="clock" id="bottomClock">15:00</span></div>
+
+    <div id="moves"></div>
+    <div class="actions">
+      <button id="resignBtn" class="danger">Resign</button>
+      <button id="newBtn" class="secondary" disabled>New game</button>
+    </div>
+  </div>
+</div>
+
+<div id="promo"><div class="box"><div>Promote pawn to</div><div class="row" id="promoRow"></div></div></div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  // Filled glyphs for both colours (colour comes from CSS); ︎ stops iOS turning them into emoji.
+  var GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+  function glyph(ch) { return GLYPH[ch.toLowerCase()] + '︎'; }
+  function isWhite(ch) { return ch !== '.' && ch === ch.toUpperCase(); }
+
+  var ws = null, token = null, room = null, myColour = null, state = null;
+  var selected = -1, pendingPromo = null, reconnectTimer = null, attempts = 0, fatal = false, wasOver = false, stateAt = 0;
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  // A random id that identifies this browser; it is what lets us reclaim our seat after a disconnect.
+  try { token = localStorage.getItem('chessToken'); } catch (e) {}
+  if (!token) {
+    token = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now();
+    try { localStorage.setItem('chessToken', token); } catch (e) {}
+  }
+
+  // ---------- join ----------
+  var params = new URLSearchParams(location.search);
+  var urlRoom = (params.get('room') || '').toUpperCase();
+  if (urlRoom) $('roomInput').value = urlRoom;
+  $('joinBtn').onclick = function () {
+    var r = $('roomInput').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!r) { toast('Please enter a room code'); return; }
+    room = r;
+    fatal = false;
+    connect();
+  };
+  $('roomInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('joinBtn').click(); });
+
+  function connect() {
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(proto + '//' + location.host + '/ws/chess');
+    ws.onopen = function () {
+      attempts = 0;
+      ws.send(JSON.stringify({ type: 'join', room: room, token: token }));
+    };
+    ws.onmessage = function (ev) { handle(JSON.parse(ev.data)); };
+    ws.onclose = function () {
+      if (!room || fatal) return;
+      if (state) setStatus('Reconnecting…', '');
+      clearTimeout(reconnectTimer);
+      attempts++;
+      reconnectTimer = setTimeout(connect, Math.min(500 * attempts, 4000));
+    };
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && room && !fatal) {
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) { clearTimeout(reconnectTimer); connect(); }
+    }
+  });
+
+  function send(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
+
+  // ---------- server messages ----------
+  function handle(m) {
+    if (m.type === 'joined') {
+      var changed = myColour && myColour !== m.colour;
+      myColour = m.colour;
+      $('joinScreen').style.display = 'none';
+      $('gameScreen').style.display = 'block';
+      $('roomCode').textContent = m.room;
+      selected = -1;
+      showColour(changed || m.game > 1);
+      try { history.replaceState(null, '', '?room=' + encodeURIComponent(m.room)); } catch (e) {}
+    } else if (m.type === 'state') {
+      state = m;
+      stateAt = performance.now();   // the clock values in this message are "as of now"
+      if (selected >= 0 && !(m.legal && m.legal[selected])) selected = -1;
+      render();
+    } else if (m.type === 'error') {
+      toast(m.message);
+      if (m.fatal) { fatal = true; room = null; }
+    }
+  }
+
+  function showColour(animate) {
+    var b = $('colourBadge');
+    b.className = myColour;
+    $('colourText').textContent = 'You are playing ' + (myColour === 'w' ? 'WHITE' : 'BLACK');
+    if (animate) { b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; }
+    if (animate) toast('New game — you are now ' + (myColour === 'w' ? 'White' : 'Black'));
+  }
+
+  // ---------- rendering ----------
+  function render() {
+    var s = state, flip = myColour === 'b';
+    var board = $('board');
+    var legalTargets = (selected >= 0 && s.legal) ? (s.legal[selected] || []) : [];
+    var html = '';
+    for (var i = 0; i < 64; i++) {
+      var sq = flip ? 63 - i : i;
+      var row = Math.floor(sq / 8), col = sq % 8;
+      var ch = s.board.charAt(sq);
+      var cls = 'sq ' + (((row + col) % 2 === 0) ? 'light' : 'dark');
+      if (sq === s.lastFrom || sq === s.lastTo) cls += ' last';
+      if (sq === selected) cls += ' sel';
+      if (sq === s.check) cls += ' check';
+      html += '<div class="' + cls + '" data-sq="' + sq + '">';
+      if (i >= 56) html += '<span class="coord file">' + 'abcdefgh'.charAt(col) + '</span>';   // files along the bottom edge
+      if (i % 8 === 0) html += '<span class="coord rank">' + (8 - row) + '</span>';          // ranks down the left edge
+      if (ch !== '.') html += '<span class="piece ' + (isWhite(ch) ? 'w' : 'b') + '">' + glyph(ch) + '</span>';
+      if (legalTargets.indexOf(sq) >= 0) html += ch !== '.' ? '<span class="ring"></span>' : '<span class="hint"></span>';
+      html += '</div>';
+    }
+    board.innerHTML = html;
+
+    // players + captured pieces (what each side has taken)
+    var oppColour = myColour === 'w' ? 'b' : 'w';
+    var meOn = true, oppOn = oppColour === 'w' ? s.whiteOn : s.blackOn;
+    fillPlayer('bottomPlayer', 'You (' + (myColour === 'w' ? 'White' : 'Black') + ')', true, caps(myColour === 'w' ? s.capW : s.capB, myColour === 'w' ? 'b' : 'w'));
+    fillPlayer('topPlayer', s.started ? 'Opponent (' + (oppColour === 'w' ? 'White' : 'Black') + ')' : 'Waiting for opponent…', oppOn,
+      caps(oppColour === 'w' ? s.capW : s.capB, oppColour === 'w' ? 'b' : 'w'));
+
+    // move list
+    var mv = '';
+    for (var k = 0; k < s.moves.length; k++) {
+      if (k % 2 === 0) mv += '<span class="n">' + (k / 2 + 1) + '.</span>';
+      mv += '<span class="m">' + s.moves[k] + '</span>';
+    }
+    var box = $('moves');
+    box.innerHTML = mv || 'No moves yet';
+    box.scrollTop = box.scrollHeight;
+
+    updateStatus();
+    updateClocks();
+    var over = !!s.result;
+    $('resignBtn').disabled = over || !s.started;
+    $('newBtn').disabled = !over;
+    if (over && !wasOver) vibrate();
+    wasOver = over;
+  }
+
+  // ---------- chess clocks ----------
+  // The server sends each side's time as of the moment it sent the message; between messages we just count down
+  // locally for display. The server still decides when time has really run out.
+  function msLeft(colour) {
+    var s = state;
+    var ms = colour === 'w' ? s.whiteMs : s.blackMs;
+    if (s.clockRunning && !s.result && s.turn === colour) ms -= performance.now() - stateAt;
+    return Math.max(ms, 0);
+  }
+  function fmt(ms) {
+    if (ms <= 0) return '0:00';
+    if (ms < 10000) return '0:0' + (Math.floor(ms / 100) / 10).toFixed(1);     // last 10 s: tenths, e.g. 0:07.3
+    var total = Math.ceil(ms / 1000), m = Math.floor(total / 60), sec = total % 60;
+    return m + ':' + (sec < 10 ? '0' : '') + sec;
+  }
+  function paintClock(el, colour) {
+    var ms = msLeft(colour);
+    var active = state.clockRunning && !state.result && state.turn === colour;
+    el.textContent = fmt(ms);
+    el.className = 'clock' + (ms <= 0 ? ' out' : (active && ms < 60000 ? ' low' : (active ? ' active' : '')));
+  }
+  function updateClocks() {
+    if (!state) return;
+    var opp = myColour === 'w' ? 'b' : 'w';
+    paintClock($('bottomClock'), myColour);
+    paintClock($('topClock'), opp);
+  }
+  setInterval(updateClocks, 100);
+
+  function caps(str, pieceColour) {
+    var out = '';
+    for (var i = 0; i < str.length; i++) out += glyph(str.charAt(i));
+    return out;
+  }
+  function fillPlayer(id, label, on, capsText) {
+    var el = $(id);
+    el.querySelector('.label').textContent = label;
+    el.querySelector('.presence').className = 'presence' + (on ? ' on' : '');
+    el.querySelector('.caps').textContent = capsText;
+  }
+
+  function updateStatus() {
+    var s = state;
+    if (s.result) {
+      var iWon = (s.result === '1-0' && myColour === 'w') || (s.result === '0-1' && myColour === 'b');
+      if (s.result === '1/2-1/2') setStatus('🤝 Draw — ' + s.reason, 'draw');
+      else if (iWon) setStatus('🎉 You win! — ' + s.reason, 'win');
+      else setStatus('😔 You lose — ' + s.reason, 'lose');
+      return;
+    }
+    if (!s.started) { setStatus('Waiting for opponent — share room code ' + $('roomCode').textContent + ' (the clock starts when they join)', ''); return; }
+    var mine = s.turn === myColour;
+    var inCheck = s.check >= 0;
+    var txt = mine ? 'Your turn' : "Opponent's turn";
+    if (inCheck) txt += mine ? ' — you are in CHECK!' : ' — check!';
+    if (state && !(myColour === 'w' ? s.blackOn : s.whiteOn)) txt += ' (opponent offline)';
+    setStatus(txt, mine ? 'mine' : '');
+  }
+  function setStatus(text, cls) { var el = $('status'); el.className = cls; el.textContent = text; }
+
+  // ---------- input ----------
+  $('board').addEventListener('click', function (e) {
+    var el = e.target.closest('.sq');
+    if (!el || !state || state.result || pendingPromo) return;
+    var sq = parseInt(el.getAttribute('data-sq'), 10);
+    var legal = state.legal || {};
+    if (selected >= 0 && (legal[selected] || []).indexOf(sq) >= 0) { tryMove(selected, sq); return; }
+    if (legal[sq]) { selected = (selected === sq) ? -1 : sq; render(); return; }
+    if (selected >= 0) { selected = -1; render(); }
+    else if (state.turn !== myColour && state.started) toast("It's your opponent's turn");
+  });
+
+  function tryMove(from, to) {
+    var piece = state.board.charAt(from);
+    var toRow = Math.floor(to / 8);
+    if ((piece === 'P' && toRow === 0) || (piece === 'p' && toRow === 7)) { askPromotion(from, to); return; }
+    selected = -1;
+    send({ type: 'move', from: from, to: to });
+  }
+
+  function askPromotion(from, to) {
+    pendingPromo = { from: from, to: to };
+    var row = $('promoRow'); row.innerHTML = '';
+    ['q', 'r', 'b', 'n'].forEach(function (p) {
+      var b = document.createElement('button');
+      b.className = 'opt';
+      b.innerHTML = '<span class="piece ' + myColour + '">' + glyph(p) + '</span>';
+      b.onclick = function () {
+        $('promo').style.display = 'none';
+        send({ type: 'move', from: from, to: to, promo: p });
+        pendingPromo = null; selected = -1;
+      };
+      row.appendChild(b);
+    });
+    $('promo').style.display = 'flex';
+  }
+  $('promo').addEventListener('click', function (e) {
+    if (e.target === $('promo')) { $('promo').style.display = 'none'; pendingPromo = null; selected = -1; render(); }
+  });
+
+  $('resignBtn').onclick = function () { if (confirm('Resign this game?')) send({ type: 'resign' }); };
+  $('newBtn').onclick = function () { send({ type: 'newgame' }); };
+  $('copyBtn').onclick = function () {
+    var link = location.origin + location.pathname + '?room=' + encodeURIComponent(room || '');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { toast('Invite link copied'); }, function () { prompt('Copy this link', link); });
+    else prompt('Copy this link', link);
+  };
+
+  function vibrate() { try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {} }
+  var toastTimer;
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.className = 'show';
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.className = ''; }, 2200);
+  }
+})();
+</script>
+</body>
+</html>
